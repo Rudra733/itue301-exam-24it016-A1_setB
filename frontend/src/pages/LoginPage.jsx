@@ -12,11 +12,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const performLogin = async (loginEmail, loginPassword) => {
     setError('');
 
-    if (!email.trim() || !password.trim()) {
+    if (!loginEmail.trim() || !loginPassword.trim()) {
       setError('Please enter both email and password.');
       return;
     }
@@ -26,7 +25,7 @@ export default function LoginPage() {
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: loginEmail.trim(), password: loginPassword }),
       });
 
       const data = await res.json();
@@ -34,7 +33,7 @@ export default function LoginPage() {
         throw new Error(data.message || 'Invalid email or password.');
       }
 
-      const userData = data.user || { email: email.trim() };
+      const userData = data.user || { email: loginEmail.trim() };
       const userRole = data.role || userData.role || 'patient';
 
       login({
@@ -49,6 +48,17 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    performLogin(email, password);
+  };
+
+  const handleDemoLogin = (demoEmail, demoPassword) => {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    performLogin(demoEmail, demoPassword);
   };
 
   return (
@@ -94,6 +104,38 @@ export default function LoginPage() {
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }}>
+          <p className="muted-text" style={{ marginBottom: '0.6rem', fontSize: '0.85rem' }}>
+            Quick Demo Logins:
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loading}
+              onClick={() => handleDemoLogin('patient@medislot.demo', 'password123')}
+            >
+              Demo Patient
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loading}
+              onClick={() => handleDemoLogin('doctor@medislot.demo', 'password123')}
+            >
+              Demo Doctor
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={loading}
+              onClick={() => handleDemoLogin('admin@medislot.demo', 'password123')}
+            >
+              Demo Admin
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
