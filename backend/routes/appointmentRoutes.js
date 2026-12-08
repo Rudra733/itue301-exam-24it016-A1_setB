@@ -23,10 +23,12 @@ router.post(
   async (req, res, next) => {
     try {
       const { doctorId, date, timeSlot, visitType } = req.body;
+      const resolvedVisitType = visitType || 'in-person';
+      const appointmentDate = new Date(`${date}T00:00:00.000Z`);
 
       const doctor = await Doctor.findById(doctorId);
       if (!doctor) {
-        return res.status(404).json({
+        return res.status(400).json({
           success: false,
           message: 'Doctor not found.',
         });
@@ -41,7 +43,7 @@ router.post(
 
       const existingBooking = await Appointment.findOne({
         doctorId,
-        date,
+        date: appointmentDate,
         timeSlot,
         status: { $ne: 'cancelled' },
       });
@@ -54,7 +56,7 @@ router.post(
       }
 
       const fee =
-        visitType === 'video'
+        resolvedVisitType === 'video'
           ? Math.round(doctor.consultationFee * 0.8)
           : doctor.consultationFee;
 
@@ -66,9 +68,9 @@ router.post(
         appointmentNo,
         patientId: req.user.id,
         doctorId,
-        date,
+        date: appointmentDate,
         timeSlot,
-        visitType,
+        visitType: resolvedVisitType,
         fee,
         status: 'booked',
       });
@@ -87,8 +89,8 @@ router.post(
 router.get('/my', authGuard, authorize('patient'), async (req, res, next) => {
   try {
     const appointments = await Appointment.find({ patientId: req.user.id })
-      .populate('doctorId', 'name specialization consultationFee')
-      .sort({ createdAt: -1 });
+      .populate('doctorId', 'name specialization')
+      .sort({ date: -1, createdAt: -1 });
 
     return res.status(200).json({
       success: true,
@@ -175,6 +177,14 @@ router.patch(
         return res.status(400).json({
           success: false,
           message: `Cannot advance appointment from status '${appointment.status}'.`,
+        });
+      }
+
+      const requestedStatus = req.body && req.body.status;
+      if (requestedStatus !== undefined && requestedStatus !== nextStatus) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid status transition from '${appointment.status}' to '${requestedStatus}'. Next allowed status is '${nextStatus}'.`,
         });
       }
 

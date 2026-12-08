@@ -30,7 +30,7 @@ function validateAppointment(req, res, next) {
     });
   }
 
-  const parsedDate = new Date(`${date}T00:00:00`);
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (Number.isNaN(parsedDate.getTime())) {
     return res.status(400).json({
       success: false,
@@ -38,9 +38,11 @@ function validateAppointment(req, res, next) {
     });
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (parsedDate < today) {
+  const now = new Date();
+  const todayUtc = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  );
+  if (parsedDate < todayUtc) {
     return res.status(400).json({
       success: false,
       message: 'Appointment date cannot be in the past.',
@@ -54,7 +56,7 @@ function validateAppointment(req, res, next) {
     });
   }
 
-  if (!ALLOWED_VISIT_TYPES.includes(visitType)) {
+  if (visitType !== undefined && !ALLOWED_VISIT_TYPES.includes(visitType)) {
     return res.status(400).json({
       success: false,
       message: 'Invalid visitType. Allowed values: in-person, video.',

@@ -29,7 +29,7 @@ const appointmentSchema = new mongoose.Schema(
       required: [true, 'Doctor ID is required'],
     },
     date: {
-      type: String,
+      type: Date,
       required: [true, 'Date is required'],
     },
     timeSlot: {
@@ -39,8 +39,8 @@ const appointmentSchema = new mongoose.Schema(
     },
     visitType: {
       type: String,
-      required: [true, 'Visit type is required'],
       enum: ['in-person', 'video'],
+      default: 'in-person',
     },
     fee: {
       type: Number,
@@ -55,6 +55,9 @@ const appointmentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+appointmentSchema.index({ doctorId: 1, date: 1, timeSlot: 1 });
+appointmentSchema.index({ patientId: 1, date: -1 });
 
 appointmentSchema.statics.ALLOWED_TIME_SLOTS = ALLOWED_TIME_SLOTS;
 
