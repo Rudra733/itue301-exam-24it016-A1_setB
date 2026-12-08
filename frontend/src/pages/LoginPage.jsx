@@ -124,7 +124,7 @@ export default function LoginPage() {
               disabled={loading}
               onClick={() => handleDemoLogin('doctor@medislot.demo', 'password123')}
             >
-              Demo Doctor
+              Demo Doctor (Dr. Aarav)
             </button>
             <button
               type="button"
