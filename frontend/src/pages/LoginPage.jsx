@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -8,10 +9,10 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedRole, setSelectedRole] = useState('patient');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -20,29 +21,34 @@ export default function LoginPage() {
       return;
     }
 
-    const displayName = email.split('@')[0] || 'User';
-    login({
-      user: { name: displayName, email: email.trim() },
-      token: `mock-jwt-${selectedRole}-${Date.now()}`,
-      role: selectedRole,
-    });
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
 
-    navigate(selectedRole === 'doctor' ? '/doctor' : '/book');
-  };
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Invalid email or password.');
+      }
 
-  const handleQuickDemo = (demoRole) => {
-    const demoUser =
-      demoRole === 'doctor'
-        ? { name: 'Dr. Aarav Mehta', email: 'aarav.mehta@medislot.in' }
-        : { name: 'Riya Patel', email: 'riya.patel@medislot.in' };
+      const userData = data.user || { email: email.trim() };
+      const userRole = data.role || userData.role || 'patient';
 
-    login({
-      user: demoUser,
-      token: `mock-jwt-${demoRole}-${Date.now()}`,
-      role: demoRole,
-    });
+      login({
+        user: userData,
+        token: data.token,
+        role: userRole,
+      });
 
-    navigate(demoRole === 'doctor' ? '/doctor' : '/book');
+      navigate(userRole === 'doctor' ? '/doctor' : '/book');
+    } catch (err) {
+      setError(err.message || 'Unable to sign in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -84,42 +90,10 @@ export default function LoginPage() {
             />
           </label>
 
-          <label className="form-field">
-            <span>Role (Demo Mode)</span>
-            <select
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
-            >
-              <option value="patient">Patient</option>
-              <option value="doctor">Doctor</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
-
-          <button type="submit" className="btn btn-primary">
-            Sign In
+          <button type="submit" className="btn btn-primary" disabled={loading}>
+            {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
-
-        <div className="demo-actions">
-          <span className="muted-text">Quick test login:</span>
-          <div className="demo-buttons">
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => handleQuickDemo('patient')}
-            >
-              Demo Patient
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => handleQuickDemo('doctor')}
-            >
-              Demo Doctor
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

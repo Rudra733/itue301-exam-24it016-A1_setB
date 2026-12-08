@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 import AppointmentCard from '../components/AppointmentCard';
-import { loadAppointments, saveAppointments } from '../data/mockData';
+import { useAuth } from '../context/AuthContext';
 
 const STATUS_OPTIONS = [
-  'all',
+  'All',
   'booked',
   'checked-in',
   'in-consultation',
@@ -11,29 +13,105 @@ const STATUS_OPTIONS = [
   'cancelled',
 ];
 
-const VISIT_TYPE_OPTIONS = ['all', 'in-person', 'video'];
+const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
 
 export default function MyAppointmentsPage() {
-  const [appointments, setAppointments] = useState(() => loadAppointments());
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [visitTypeFilter, setVisitTypeFilter] = useState('all');
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
 
-  const handleCancel = (appointmentNo) => {
-    const updated = appointments.map((appt) =>
-      appt.appointmentNo === appointmentNo
-        ? { ...appt, status: 'cancelled' }
-        : appt
-    );
-    setAppointments(updated);
-    saveAppointments(updated);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [visitTypeFilter, setVisitTypeFilter] = useState('All');
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function fetchMyAppointments() {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/appointments/my`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (res.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+
+        if (!res.ok) {
+          throw new Error('Failed to fetch appointments');
+        }
+
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : data.appointments || data.data || [];
+        if (!ignore) {
+          setAppointments(list);
+        }
+      } catch {
+        if (!ignore) {
+          setError('Unable to load your appointments. Please try again.');
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchMyAppointments();
+    return () => {
+      ignore = true;
+    };
+  }, [token, logout, navigate]);
+
+  const handleCancel = async (appointmentNo) => {
+    const target = appointments.find((a) => a.appointmentNo === appointmentNo);
+    const id = target?._id || appointmentNo;
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/appointments/${id}/cancel`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Unable to cancel appointment.');
+      }
+
+      const updatedAppt = data.appointment || data.data || data;
+      setAppointments((prev) =>
+        prev.map((appt) =>
+          appt._id === updatedAppt._id || appt.appointmentNo === appointmentNo
+            ? { ...appt, ...updatedAppt }
+            : appt
+        )
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to cancel appointment.');
+    }
   };
 
-  const filteredAppointments = appointments.filter((appt) => {
-    const matchesStatus = statusFilter === 'all' || appt.status === statusFilter;
-    const matchesVisitType =
-      visitTypeFilter === 'all' || appt.visitType === visitTypeFilter;
-    return matchesStatus && matchesVisitType;
-  });
+  const filteredAppointments = appointments.filter(
+    (a) =>
+      (statusFilter === 'All' || a.status === statusFilter) &&
+      (visitTypeFilter === 'All' || a.visitType === visitTypeFilter)
+  );
 
   return (
     <div className="page-container">
@@ -53,7 +131,7 @@ export default function MyAppointmentsPage() {
           >
             {STATUS_OPTIONS.map((status) => (
               <option key={status} value={status}>
-                {status === 'all' ? 'All Statuses' : status}
+                {status}
               </option>
             ))}
           </select>
@@ -67,22 +145,27 @@ export default function MyAppointmentsPage() {
           >
             {VISIT_TYPE_OPTIONS.map((type) => (
               <option key={type} value={type}>
-                {type === 'all' ? 'All Visit Types' : type}
+                {type}
               </option>
             ))}
           </select>
         </label>
       </div>
 
-      {filteredAppointments.length === 0 ? (
+      {loading && <p className="loading-text">Loading your appointments...</p>}
+      {!loading && error && <div className="error-banner">{error}</div>}
+
+      {!loading && !error && filteredAppointments.length === 0 && (
         <p className="muted-text">No appointments match the selected filters.</p>
-      ) : (
+      )}
+
+      {!loading && !error && filteredAppointments.length > 0 && (
         <div className="appointments-grid">
           {filteredAppointments.map((appt) => (
             <AppointmentCard
-              key={appt.appointmentNo}
+              key={appt._id || appt.appointmentNo}
               appointmentNo={appt.appointmentNo}
-              doctorName={appt.doctorName}
+              doctorName={appt.doctorName || appt.doctorId?.name || 'Doctor'}
               date={appt.date}
               timeSlot={appt.timeSlot}
               visitType={appt.visitType}
