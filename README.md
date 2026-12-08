@@ -69,3 +69,30 @@ It does not reach Level 3 because JSON responses do not embed HATEOAS hypermedia
   - `PATCH /api/v1/appointments/:id/status`: advances strictly forward (`booked` → `checked-in` → `in-consultation` → `completed`); backward/skipped transitions return `400`.
   - `GET /api/v1/appointments/my`: filters by `req.user.id`, sorts by `date: -1` (newest first), and populates `doctorId` (`name specialization`).
 - **Database Error Mapping:** `ValidationError` → `400` (list of messages), duplicate key `11000` → `409`, and `CastError` → `400`.
+
+## Task 5: Caching, Event-Driven Asynchronous Processing & Scaling Analysis
+
+### (a–b) `GET /api/v1/doctors` Response-Time Evidence (`node-cache`, 60s TTL)
+
+| Run | `X-Cache: MISS` (MongoDB) | `X-Cache: HIT` (`node-cache`) |
+| --- | --- | --- |
+| Run 1 | `83 ms` | `3 ms` |
+| Run 2 | `42 ms` | `1 ms` |
+| Run 3 | `59 ms` | `2 ms` |
+| **Average** | **`61.3 ms`** | **`2.0 ms`** |
+
+Cache hits eliminate the MongoDB Atlas network round-trip and query execution, cutting average response time from `61.3 ms` to `2.0 ms` (~30× faster).
+
+### (c) Event-Driven Background Work (`EventEmitter` + Async Reminder)
+
+Console log showing `POST /api/v1/appointments` returning `201` in `308.58 ms` before `[REMINDER] done` completes 2 seconds later:
+
+```text
+[REMINDER] start 2026-12-08T09:28:51.827Z | MS-131700-94 | Dr. Aarav Mehta | 2026-12-11 11:00
+[POST] [/api/v1/appointments] [201] [308.58 ms]
+[REMINDER] done 2026-12-08T09:28:53.837Z | SMS reminder sent for MS-131700-94
+```
+
+### (d) Scaling Analysis (3 Instances Behind a Load Balancer)
+
+With 3 instances, `node-cache` becomes inconsistent because `PATCH /doctors/:id` only invalidates the cache on the instance that received the write, leaving the other 2 instances serving stale availability until TTL expiry — replace it with a shared **Redis** cache. The in-process `EventEmitter` only notifies listeners in the emitting instance and loses pending 2-second reminders if that instance restarts — replace it with a durable external queue/broker (**BullMQ/Redis**, **RabbitMQ**, or **SQS**) consumed by background workers. The `findOne` + `create` slot-clash check has a TOCTOU race condition when two instances check the same slot simultaneously — enforce atomicity with a MongoDB **partial unique index** on `{ doctorId: 1, date: 1, timeSlot: 1 }` (`partialFilterExpression: { status: { $ne: 'cancelled' } }`). Together, these follow **stateless service design**, keeping all shared cache, async job state, and concurrency locks in external stores so any instance can serve any request interchangeably.
